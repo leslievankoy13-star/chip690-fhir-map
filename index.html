@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>FHIR Location Map</title>
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+    }
+    #map {
+      height: 100vh;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    const FHIR_BASE = "https://r4.smarthealthit.org";
+    const LOCATION_QUERY = "/Location?_count=50";
+
+    const map = L.map("map").setView([39.5, -98.35], 4);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    function formatAddress(address) {
+      if (!address) return "";
+      const parts = [];
+      if (address.line) parts.push(address.line.join(" "));
+      if (address.city) parts.push(address.city);
+      if (address.state) parts.push(address.state);
+      if (address.postalCode) parts.push(address.postalCode);
+      if (address.country) parts.push(address.country);
+      return parts.filter(Boolean).join(", ");
+    }
+
+    async function loadLocations() {
+      const url = FHIR_BASE + LOCATION_QUERY;
+
+      const response = await fetch(url, {
+        headers: { "Accept": "application/fhir+json" }
+      });
+
+      const bundle = await response.json();
+      if (!bundle.entry) return;
+
+      const markers = [];
+
+      bundle.entry.forEach(entry => {
+        const loc = entry.resource;
+        if (!loc || loc.resourceType !== "Location") return;
+
+        const pos = loc.position;
+        if (!pos || pos.latitude == null || pos.longitude == null) return;
+
+        const name = loc.name || "Unnamed location";
+        const address = formatAddress(loc.address);
+
+        const marker = L.marker([pos.latitude, pos.longitude])
+          .bindTooltip(name)
+          .bindPopup("<b>" + name + "</b><br>" + address);
+
+        marker.addTo(map);
+        markers.push(marker);
+      });
+
+      if (markers.length > 0) {
+        const group = L.featureGroup(markers);
+        map.fitBounds(group.getBounds().pad(0.25));
+      }
+    }
+
+    loadLocations();
+  </script>
+</body>
+</html>
